@@ -198,6 +198,20 @@
       animation: spin 1s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+    @media (max-width: 480px) {
+      .header { padding: 12px 16px; }
+      .logo { font-size: 18px; }
+      .header-actions { gap: 8px; }
+      .btn { padding: 6px 12px; font-size: 12px; }
+      .mode-toggle { display: none; }
+      .container { padding: 60px 12px 90px; }
+      .card-stack { height: calc(100vh - 160px); max-width: 100%; }
+      .card { padding: 16px; }
+      .repo-name { font-size: 16px; }
+      .repo-desc { font-size: 14px; }
+      .action-btn { width: 56px; height: 56px; font-size: 20px; }
+      .card-actions { bottom: 12px; gap: 20px; }
+    }
     .mode-toggle {
       display: flex;
       background: var(--card-bg);
@@ -608,6 +622,13 @@
 
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
+    const error = params.get('error');
+    
+    if (error) {
+      showToast('Login failed: ' + params.get('error_description'), '');
+      window.history.replaceState({}, '', '/');
+    }
+    
     if (code) {
       fetch('/api/github/oauth', {
         method: 'POST',
@@ -621,7 +642,12 @@
           state.token = data.token;
           window.history.replaceState({}, '', '/');
           checkLogin();
+        } else if (data.error) {
+          showToast('Login failed: ' + data.error, '');
         }
+      })
+      .catch(err => {
+        showToast('Login error: ' + err.message, '');
       });
     }
 

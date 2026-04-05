@@ -37,13 +37,8 @@ async function handler(req) {
       }
     });
 
-    if (starRes.status === 204) {
+    if (starRes.status === 204 || starRes.status === 304) {
       return new Response(JSON.stringify({ success: true, message: 'Starred!' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    } else if (starRes.status === 304) {
-      return new Response(JSON.stringify({ success: true, message: 'Already starred' }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }
       });
