@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>RepoRoll — Discover GitHub repos like you scroll TikTok</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card-bg: #161b22;
+      --text: #e6edf3;
+      --text-secondary: #8b949e;
+      --accent: #58a6ff;
+      --like: #f778ba;
+      --star: #ffd43b;
+      --skip: #8b949e;
+      --success: #3fb950;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      touch-action: none;
+    }
+    .header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 100;
+      background: linear-gradient(to bottom, rgba(13,17,23,0.9), transparent);
+    }
+    .logo { font-size: 20px; font-weight: 700; }
+    .header-actions { display: flex; gap: 12px; }
+    .btn {
+      background: var(--card-bg);
+      border: 1px solid #30363d;
+      color: var(--text);
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn:hover { background: #21262d; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #000; }
+    .btn-primary:hover { background: #79b8ff; }
+    .container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      padding: 60px 20px 80px;
+    }
+    .card-stack {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      height: 520px;
+    }
+    .card {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      background: var(--card-bg);
+      border-radius: 16px;
+      border: 1px solid #30363d;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      cursor: grab;
+      transition: transform 0.3s ease, opacity 0.3s ease;
+      overflow: hidden;
+    }
+    .card.dragging { cursor: grabbing; }
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+    .repo-name { font-size: 18px; font-weight: 600; color: var(--accent); text-decoration: none; word-break: break-all; }
+    .repo-name:hover { text-decoration: underline; }
+    .repo-stats { display: flex; gap: 12px; font-size: 14px; color: var(--text-secondary); }
+    .repo-desc { font-size: 15px; line-height: 1.5; color: var(--text); flex: 1; overflow: hidden; }
+    .repo-footer { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .repo-lang { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+    .lang-dot { width: 12px; height: 12px; border-radius: 50%; }
+    .repo-updated { font-size: 12px; color: var(--text-secondary); }
+    .card-actions {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 24px;
+      z-index: 100;
+    }
+    .action-btn {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: 2px solid;
+      background: var(--card-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-size: 24px;
+    }
+    .action-btn.skip { border-color: var(--skip); color: var(--skip); }
+    .action-btn.like { border-color: var(--like); color: var(--like); }
+    .action-btn.star { border-color: var(--star); color: var(--star); }
+    .action-btn:active { transform: scale(0.95); }
+    .swipe-indicator {
+      position: absolute;
+      top: 20px;
+      padding: 6px 12px;
+      border-radius: 4px;
+      font-size: 24px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .swipe-indicator.like { left: 20px; color: var(--like); border: 3px solid var(--like); transform: rotate(-15deg); }
+    .swipe-indicator.skip { right: 20px; color: var(--skip); border: 3px solid var(--skip); transform: rotate(15deg); }
+    .swipe-indicator.star { top: 20px; left: 50%; transform: translateX(-50%) rotate(0deg); color: var(--star); border: 3px solid var(--star); }
+    .toast {
+      position: fixed;
+      top: 80px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: var(--card-bg);
+      border: 1px solid #30363d;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 14px;
+      opacity: 0;
+      transition: all 0.3s;
+      z-index: 200;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.success { border-color: var(--success); color: var(--success); }
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 300;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    .modal.show { opacity: 1; pointer-events: auto; }
+    .modal-content {
+      background: var(--card-bg);
+      border: 1px solid #30363d;
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 400px;
+      width: 90%;
+      max-height: 80vh;
+      overflow-y: auto;
+    }
+    .modal-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px;
+      border-bottom: 1px solid #30363d;
+    }
+    .list-item:last-child { border-bottom: none; }
+    .list-item-name { color: var(--accent); text-decoration: none; font-size: 14px; }
+    .list-item-name:hover { text-decoration: underline; }
+    .empty-state { text-align: center; padding: 40px 20px; color: var(--text-secondary); }
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: var(--text-secondary);
+    }
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid #30363d;
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .mode-toggle {
+      display: flex;
+      background: var(--card-bg);
+      border-radius: 20px;
+      padding: 4px;
+      gap: 4px;
+    }
+    .mode-btn {
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .mode-btn.active { background: var(--accent); color: #000; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo">RepoRoll</div>
+    <div class="header-actions">
+      <div class="mode-toggle">
+        <button class="mode-btn active" data-mode="hot">Hot</button>
+        <button class="mode-btn" data-mode="random">Random</button>
+      </div>
+      <button class="btn" id="favoritesBtn">❤️ <span id="favCount">0</span></button>
+      <button class="btn" id="loginBtn">Login</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="card-stack" id="cardStack"></div>
+  </div>
+
+  <div class="card-actions">
+    <button class="action-btn skip" id="skipBtn">✕</button>
+    <button class="action-btn like" id="likeBtn">♥</button>
+    <button class="action-btn star" id="starBtn">★</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="modal" id="favoritesModal">
+    <div class="modal-content">
+      <div class="modal-title">❤️ Liked Repos</div>
+      <div id="favoritesList"></div>
+    </div>
+  </div>
+
+  <script>
+    const GITHUB_CLIENT_ID = 'YOUR_CLIENT_ID';
+    const API_BASE = '';
+    
+    const state = {
+      cards: [],
+      currentIndex: 0,
+      mode: 'hot',
+      user: null,
+      token: localStorage.getItem('github_token'),
+      liked: JSON.parse(localStorage.getItem('liked') || '[]'),
+      starred: JSON.parse(localStorage.getItem('starred') || '[]'),
+      skipped: JSON.parse(localStorage.getItem('skipped') || '[]')
+    };
+
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.className = `toast show ${type}`;
+      setTimeout(() => toast.className = 'toast', 2000);
+    }
+
+    function saveState() {
+      localStorage.setItem('liked', JSON.stringify(state.liked));
+      localStorage.setItem('starred', JSON.stringify(state.starred));
+      document.getElementById('favCount').textContent = state.liked.length;
+    }
+
+    async function fetchRepos() {
+      const page = Math.floor(Math.random() * 20) + 1;
+      const query = state.mode === 'random' 
+        ? 'stars:>0' 
+        : 'stars:>1000';
+      
+      const url = `https://api.github.com/search/repositories?q=${query}&sort=updated&order=desc&per_page=30&page=${page}`;
+      
+      const res = await fetch(url);
+      const data = await res.json();
+      
+      if (data.items) {
+        const filtered = data.items.filter(item => 
+          !state.skipped.includes(item.id) && 
+          !state.liked.includes(item.id)
+        );
+        state.cards = filtered.slice(0, 10);
+        state.currentIndex = 0;
+        renderCards();
+      }
+    }
+
+    function renderCards() {
+      const stack = document.getElementById('cardStack');
+      stack.innerHTML = '';
+      
+      const visible = state.cards.slice(state.currentIndex, state.currentIndex + 3);
+      
+      visible.forEach((repo, i) => {
+        const card = createCard(repo, i);
+        stack.appendChild(card);
+      });
+      
+      if (visible.length === 0) {
+        showToast('No more repos! Loading more...');
+        fetchRepos();
+      }
+    }
+
+    function createCard(repo, index) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.style.zIndex = 10 - index;
+      card.style.transform = `translateY(${index * 10}px) scale(${1 - index * 0.05})`;
+      card.style.opacity = 1 - index * 0.3;
+      card.dataset.id = repo.id;
+      
+      const langColors = {
+        JavaScript: '#f1e05a', TypeScript: '#3178c6', Python: '#3572A5',
+        Go: '#00ADD8', Rust: '#dea584', Java: '#b07219', 'C++': '#f34b7d',
+        Ruby: '#701516', PHP: '#4F5D95', Swift: '#F05138'
+      };
+      
+      card.innerHTML = `
+        <div class="swipe-indicator like">LIKE</div>
+        <div class="swipe-indicator skip">SKIP</div>
+        <div class="swipe-indicator star">★ STAR</div>
+        <div class="card-header">
+          <a href="${repo.html_url}" target="_blank" class="repo-name">${repo.name}</a>
+          <div class="repo-stats">
+            <span>★ ${formatNumber(repo.stargazers_count)}</span>
+            <span>⑂ ${formatNumber(repo.forks_count)}</span>
+          </div>
+        </div>
+        <div class="repo-desc">${repo.description || 'No description'}</div>
+        <div class="repo-footer">
+          <div class="repo-lang">
+            <span class="lang-dot" style="background: ${langColors[repo.language] || '#8b949e'}"></span>
+            <span>${repo.language || 'Unknown'}</span>
+          </div>
+          <div class="repo-updated">${timeAgo(repo.updated_at)}</div>
+        </div>
+      `;
+      
+      setupSwipe(card);
+      return card;
+    }
+
+    function formatNumber(n) {
+      if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
+      return n;
+    }
+
+    function timeAgo(date) {
+      const seconds = Math.floor((new Date() - new Date(date)) / 1000);
+      const interval = seconds / 31536000;
+      if (interval > 1) return Math.floor(interval) + 'y ago';
+      const months = seconds / 2592000;
+      if (months > 1) return Math.floor(months) + 'mo ago';
+      const days = seconds / 86400;
+      if (days > 1) return Math.floor(days) + 'd ago';
+      return 'recent';
+    }
+
+    function setupSwipe(card) {
+      let startX, startY, currentX = 0, currentY = 0;
+      const indicators = card.querySelectorAll('.swipe-indicator');
+      
+      card.addEventListener('touchstart', e => {
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        card.classList.add('dragging');
+      });
+      
+      card.addEventListener('touchmove', e => {
+        currentX = e.touches[0].clientX - startX;
+        currentY = e.touches[0].clientY - startY;
+        card.style.transform = `translate(${currentX}px, ${currentY}px) rotate(${currentX * 0.05}deg)`;
+        
+        const likeOp = Math.max(0, Math.min(1, currentX / 100));
+        const skipOp = Math.max(0, Math.min(1, -currentX / 100));
+        const starOp = Math.max(0, Math.min(1, -currentY / 100));
+        
+        indicators[0].style.opacity = likeOp;
+        indicators[1].style.opacity = skipOp;
+        indicators[2].style.opacity = starOp;
+      });
+      
+      card.addEventListener('touchend', () => {
+        card.classList.remove('dragging');
+        
+        if (currentX > 80) handleAction('like', card);
+        else if (currentX < -80) handleAction('skip', card);
+        else if (currentY < -80) handleAction('star', card);
+        else {
+          card.style.transform = '';
+          indicators.forEach(i => i.style.opacity = 0);
+        }
+        
+        currentX = 0; currentY = 0;
+      });
+      
+      card.addEventListener('mousedown', e => {
+        startX = e.clientX;
+        startY = e.clientY;
+        card.classList.add('dragging');
+        
+        const moveHandler = e => {
+          currentX = e.clientX - startX;
+          currentY = e.clientY - startY;
+          card.style.transform = `translate(${currentX}px, ${currentY}px) rotate(${currentX * 0.05}deg)`;
+          
+          const likeOp = Math.max(0, Math.min(1, currentX / 100));
+          const skipOp = Math.max(0, Math.min(1, -currentX / 100));
+          const starOp = Math.max(0, Math.min(1, -currentY / 100));
+          
+          indicators[0].style.opacity = likeOp;
+          indicators[1].style.opacity = skipOp;
+          indicators[2].style.opacity = starOp;
+        };
+        
+        const upHandler = () => {
+          document.removeEventListener('mousemove', moveHandler);
+          document.removeEventListener('mouseup', upHandler);
+          card.classList.remove('dragging');
+          
+          if (currentX > 80) handleAction('like', card);
+          else if (currentX < -80) handleAction('skip', card);
+          else if (currentY < -80) handleAction('star', card);
+          else {
+            card.style.transform = '';
+            indicators.forEach(i => i.style.opacity = 0);
+          }
+          
+          currentX = 0; currentY = 0;
+        };
+        
+        document.addEventListener('mousemove', moveHandler);
+        document.addEventListener('mouseup', upHandler);
+      });
+    }
+
+    async function handleAction(action, card) {
+      const repoId = parseInt(card.dataset.id);
+      const repo = state.cards.find(c => c.id === repoId);
+      if (!repo) return;
+      
+      switch (action) {
+        case 'like':
+          state.liked.push(repoId);
+          showToast('❤️ Liked!');
+          break;
+        case 'skip':
+          state.skipped.push(repoId);
+          break;
+        case 'star':
+          if (!state.token) {
+            showToast('Please login first!', '');
+            openLogin();
+            return;
+          }
+          try {
+            const res = await fetch('/api/star', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token: state.token, owner: repo.owner.login, repo: repo.name })
+            });
+            if (res.ok) {
+              state.starred.push(repoId);
+              showToast('⭐ Starred!');
+            } else {
+              showToast('Failed to star', '');
+            }
+          } catch (e) {
+            showToast('Error: ' + e.message, '');
+          }
+          break;
+      }
+      
+      saveState();
+      animateCard(card, action);
+    }
+
+    function animateCard(card, action) {
+      const tx = action === 'like' ? 500 : action === 'skip' ? -500 : 0;
+      const ty = action === 'star' ? -500 : 0;
+      const rot = action === 'like' ? 20 : action === 'skip' ? -20 : 0;
+      
+      card.style.transition = 'transform 0.3s ease, opacity 0.3s ease';
+      card.style.transform = `translate(${tx}px, ${ty}px) rotate(${rot}deg)`;
+      card.style.opacity = 0;
+      
+      setTimeout(() => {
+        state.currentIndex++;
+        
+        if (state.currentIndex >= state.cards.length - 3) {
+          fetchRepos();
+        } else {
+          renderCards();
+        }
+      }, 300);
+    }
+
+    function openLogin() {
+      const width = 600, height = 700;
+      const left = (screen.width - width) / 2;
+      const top = (screen.height - height) / 2;
+      
+      window.open(
+        `https://github.com/login/oauth/authorize?client_id=${GITHUB_CLIENT_ID}&scope=repo`,
+        'github-login',
+        `width=${width},height=${height},left=${left},top=${top}`
+      );
+    }
+
+    async function checkLogin() {
+      if (!state.token) return;
+      
+      try {
+        const res = await fetch('https://api.github.com/user', {
+          headers: { Authorization: `Bearer ${state.token}` }
+        });
+        if (res.ok) {
+          state.user = await res.json();
+          document.getElementById('loginBtn').textContent = state.user.login;
+        } else {
+          localStorage.removeItem('github_token');
+          state.token = null;
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function showFavorites() {
+      const modal = document.getElementById('favoritesModal');
+      const list = document.getElementById('favoritesList');
+      
+      if (state.liked.length === 0) {
+        list.innerHTML = '<div class="empty-state">No liked repos yet<br>Swipe right to like!</div>';
+      } else {
+        list.innerHTML = state.liked.map(id => {
+          const repo = state.cards.find(c => c.id === id);
+          if (!repo) return '';
+          return `
+            <div class="list-item">
+              <a href="${repo.html_url}" target="_blank" class="list-item-name">${repo.full_name}</a>
+              <span>★ ${formatNumber(repo.stargazers_count)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+      
+      modal.classList.add('show');
+    }
+
+    document.getElementById('loginBtn').addEventListener('click', () => {
+      if (state.token) {
+        localStorage.removeItem('github_token');
+        state.token = null;
+        state.user = null;
+        document.getElementById('loginBtn').textContent = 'Login';
+      } else {
+        openLogin();
+      }
+    });
+
+    document.getElementById('favoritesBtn').addEventListener('click', showFavorites);
+    document.getElementById('favoritesModal').addEventListener('click', e => {
+      if (e.target.id === 'favoritesModal') {
+        e.target.classList.remove('show');
+      }
+    });
+
+    document.getElementById('likeBtn').addEventListener('click', () => {
+      const card = document.querySelector('.card');
+      if (card) handleAction('like', card);
+    });
+
+    document.getElementById('skipBtn').addEventListener('click', () => {
+      const card = document.querySelector('.card');
+      if (card) handleAction('skip', card);
+    });
+
+    document.getElementById('starBtn').addEventListener('click', () => {
+      const card = document.querySelector('.card');
+      if (card) handleAction('star', card);
+    });
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.mode = btn.dataset.mode;
+        fetchRepos();
+      });
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    if (code) {
+      fetch('/api/github/oauth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data.token) {
+          localStorage.setItem('github_token', data.token);
+          state.token = data.token;
+          window.history.replaceState({}, '', '/');
+          checkLogin();
+        }
+      });
+    }
+
+    checkLogin();
+    saveState();
+    fetchRepos();
+  </script>
+</body>
+</html>
