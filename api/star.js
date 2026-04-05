@@ -1,5 +1,3 @@
-import { fetchRequestHandler } from '@vercel/fetch/server';
-
 export const config = {
   runtime: 'nodejs'
 };
@@ -57,8 +55,4 @@ async function handler(req) {
   }
 }
 
-export default (req, res) => fetchRequestHandler({
-  endpoint: handler,
-  req,
-  res
-});
+export default handler;

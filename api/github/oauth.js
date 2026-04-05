@@ -1,8 +1,3 @@
-import { fetchRequestHandler } from '@vercel/fetch/server';
-
-const CLIENT_ID = process.env.GITHUB_CLIENT_ID;
-const CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET;
-
 export const config = {
   runtime: 'nodejs'
 };
@@ -14,6 +9,9 @@ async function handler(req) {
       headers: { 'Content-Type': 'application/json' }
     });
   }
+
+  const CLIENT_ID = process.env.GITHUB_CLIENT_ID;
+  const CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET;
 
   try {
     const { code } = await req.json();
@@ -59,8 +57,4 @@ async function handler(req) {
   }
 }
 
-export default (req, res) => fetchRequestHandler({
-  endpoint: handler,
-  req,
-  res
-});
+export default handler;
